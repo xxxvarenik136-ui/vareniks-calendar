@@ -1,27 +1,27 @@
 /**
- * Notes plugin — задачи/заметки на датах.
+ * Notes plugin — задачи на датах.
  *
  *  • СКМ (колесо) по дню      → окно создания задачи
  *  • ЛКМ по задаче            → редактирование
  *  • 2×клик по задаче         → открыть ссылку в браузере
- *  • ПКМ по задаче            → меню: отметить выполненной / вернуть / удалить
- *  • Поле "время" (минуты)    → оценка затрат
- *  • Вкладка "выполненные"    → суммарное время + фильтр по цвету
- *  • Хранение: ctx.store (localStorage) — переживает закрытие приложения
+ *  • ПКМ по задаче            → меню: выполнить / изменить / удалить
+ *  • Кружок в списке          → выполнить / вернуть
+ *  • Вкладки и цветные фильтры в сайдбаре, сумма времени по выполненным
+ *  • Хранение: ctx.store (localStorage 'cal:notes') — общее с виджетом на столе
  */
 CalendarPlugins.register({
   id: 'notes',
 
   COLORS: [
-    { id: 'red',    label: 'красный' },
+    { id: 'red', label: 'красный' },
     { id: 'accent', label: 'зелёный' },
-    { id: 'blue',   label: 'синий' },
+    { id: 'blue', label: 'синий' },
     { id: 'orange', label: 'оранжевый' },
   ],
 
   init(ctx) {
     this.ctx = ctx;
-    this.notes = ctx.store.get('notes', {}); // 'YYYY-MM-DD' -> [{id,text,color,link,est,done}]
+    this.notes = ctx.store.get('notes', {}); // 'YYYY-MM-DD' -> [{id,text,color,link,est,done,doneAt}]
     this.tab = 'active';
     this.filter = 'all';
     this.buildModal();
@@ -29,7 +29,6 @@ CalendarPlugins.register({
     this.bindGrid();
     this.bindDelegates();
 
-    // live-синхронизация с окном виджета (общий localStorage)
     window.addEventListener('storage', (e) => {
       if (e.key === 'cal:notes') {
         try { this.notes = JSON.parse(e.newValue) || {}; } catch {}
@@ -39,6 +38,10 @@ CalendarPlugins.register({
   },
 
   save() { this.ctx.store.set('notes', this.notes); },
+
+  esc(s) {
+    return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  },
 
   key(d) {
     return d.getFullYear() + '-' +
@@ -52,7 +55,7 @@ CalendarPlugins.register({
     return (h ? h + 'ч' : '') + (h && mm ? ' ' : '') + (mm ? mm + 'м' : '') || '—';
   },
 
-  all() { // плоский список всех заметок
+  all() {
     const out = [];
     for (const [date, list] of Object.entries(this.notes))
       for (const n of list) out.push({ ...n, date });
@@ -65,7 +68,7 @@ CalendarPlugins.register({
     return {
       pins: list.map(n => ({
         id: 'note-' + n.id,
-        text: (n.done ? '✓ ' : '') + (n.text.slice(0, 12) || '•'),
+        text: (n.done ? '✓ ' : '') + (n.text.slice(0, 14) || '•'),
         color: n.color,
         attrs: {
           note: n.id, ndate: this.key(date),
@@ -102,7 +105,7 @@ CalendarPlugins.register({
       clickTimer = setTimeout(() => this.openModal({ date: d, noteId: id }), 260);
     });
 
-    // 2×клик по пину — открыть ссылку
+    // 2×клик — открыть ссылку
     grid.addEventListener('dblclick', (e) => {
       const pin = e.target.closest('.pin[data-note]');
       if (!pin) return;
@@ -111,7 +114,7 @@ CalendarPlugins.register({
       if (pin.dataset.nlink) this.openLink(pin.dataset.nlink);
     });
 
-    // ПКМ по пину — контекстное меню
+    // ПКМ — контекстное меню
     grid.addEventListener('contextmenu', (e) => {
       const pin = e.target.closest('.pin[data-note]');
       if (!pin) return;
@@ -119,10 +122,6 @@ CalendarPlugins.register({
       e.stopPropagation();
       this.openMenu(e.clientX, e.clientY, pin.dataset.ndate, pin.dataset.note);
     });
-
-    const st = document.getElementById('statusbar');
-    if (st) st.insertAdjacentHTML('beforeend',
-      '<span>СКМ — задача · ПКМ — выполнено · 2×клик — ссылка</span>');
   },
 
   openLink(url) {
@@ -142,18 +141,10 @@ CalendarPlugins.register({
       const item = e.target.closest('[data-action]');
       if (!item) return;
       const { date, noteId, action } = item.dataset;
-      const n = (this.notes[date] || []).find(x => x.id === noteId);
       this.closeMenu();
-      if (!n) return;
-      if (action === 'toggle-done') {
-        n.done = !n.done;
-        if (n.done) n.doneAt = Date.now(); else delete n.doneAt;
-        this.save(); this.ctx.rerender();
-      } else if (action === 'edit') {
-        this.openModal({ date, noteId });
-      } else if (action === 'delete') {
-        this.removeNote(date, noteId);
-      }
+      if (action === 'toggle-done') this.toggleDone(noteId, date);
+      else if (action === 'edit') this.openModal({ date, noteId });
+      else if (action === 'delete') this.removeNote(date, noteId);
     });
 
     document.addEventListener('click', () => this.closeMenu());
@@ -181,6 +172,15 @@ CalendarPlugins.register({
 
   closeMenu() { this.menu.classList.remove('is-open'); },
 
+  toggleDone(id, date) {
+    const n = (this.notes[date] || []).find(x => x.id === id);
+    if (!n) return;
+    n.done = !n.done;
+    if (n.done) n.doneAt = Date.now(); else delete n.doneAt;
+    this.save();
+    this.ctx.rerender();
+  },
+
   removeNote(date, noteId) {
     if (!this.notes[date]) return;
     this.notes[date] = this.notes[date].filter(n => n.id !== noteId);
@@ -197,7 +197,7 @@ CalendarPlugins.register({
     wrap.innerHTML = `
       <div class="modal__backdrop" data-close></div>
       <div class="modal__box">
-        <div class="modal__title">// task · <span data-fmt-date></span></div>
+        <div class="modal__title">task · <span data-fmt-date></span></div>
 
         <label class="field">
           <span class="field__label">text</span>
@@ -304,9 +304,11 @@ CalendarPlugins.register({
     this.ctx.rerender();
   },
 
-  /* ---------- делегирование для сайдбара ---------- */
+  /* ---------- делегирование кликов в сайдбаре ---------- */
   bindDelegates() {
     document.addEventListener('click', (e) => {
+      const tg = e.target.closest('[data-toggle]');
+      if (tg) { this.toggleDone(tg.dataset.toggle, tg.dataset.tdate); return; }
       const tab = e.target.closest('[data-notes-tab]');
       if (tab) { this.tab = tab.dataset.notesTab; this.ctx.rerender(); return; }
       const f = e.target.closest('[data-notes-filter]');
@@ -318,7 +320,23 @@ CalendarPlugins.register({
     });
   },
 
-  /* ---------- sidebar: виджеты «Задачи» и «Выбранная дата» ---------- */
+  /* ---------- сводка в футере: задачи на неделе ---------- */
+  summary(ctx) {
+    const anchor = ctx.state.mode === 'month'
+      ? (ctx.state.selected && ctx.state.selected.getMonth() === ctx.state.view.getMonth()
+          ? ctx.state.selected : new Date())
+      : ctx.state.view;
+    const wStart = CalendarApp.mondayOf(anchor);
+    let count = 0;
+    for (let i = 0; i < 7; i++) {
+      const k = CalendarApp.key(CalendarApp.addDays(wStart, i));
+      count += (this.notes[k] || []).filter(n => !n.done).length;
+    }
+    const word = count === 1 ? 'задача' : (count >= 2 && count <= 4 ? 'задачи' : 'задач');
+    return `${count} ${word} на этой неделе`;
+  },
+
+  /* ---------- sidebar: «Задачи» и «Выбранная дата» ---------- */
   sidebar(ctx) {
     return [this.widgetTasks(ctx), this.widgetSelected(ctx)];
   },
@@ -331,13 +349,13 @@ CalendarPlugins.register({
     };
     const byFilter = (n) => this.filter === 'all' || n.color === this.filter;
 
-    const swatches = `<div class="filters">
+    const filters = `<div class="filters">
       <button class="fbtn ${this.filter === 'all' ? 'is-active' : ''}" data-notes-filter="all">all</button>
       ${this.COLORS.map(c =>
-        `<button class="fbtn fbtn--${c.id} ${this.filter === c.id ? 'is-active' : ''}" data-notes-filter="${c.id}"></button>`).join('')}
+        `<button class="fbtn fbtn--${c.id} ${this.filter === c.id ? 'is-active' : ''}" data-notes-filter="${c.id}" title="${c.label}"></button>`).join('')}
     </div>`;
 
-    const tabDef = [['active', 'активные'], ['done', 'выполненные'], ['all', 'все']];
+    const tabDef = [['active', 'Активные'], ['done', 'Выполненные'], ['all', 'Все']];
     const tabs = `<div class="tabs">
       ${tabDef.map(([id, label]) =>
         `<button class="tab ${this.tab === id ? 'is-active' : ''}" data-notes-tab="${id}">${label}</button>`).join('')}
@@ -347,13 +365,13 @@ CalendarPlugins.register({
     if (this.tab === 'active') {
       const items = this.all().filter(n => !n.done && inMonth(n) && byFilter(n))
         .sort((a, b) => a.date.localeCompare(b.date));
-      body = items.length ? items.map(n => this.renderItem(n, false)).join('')
-        : `<span style="color:var(--text-faint)">пусто · нажми колесо на дне</span>`;
+      body = items.length ? items.map(n => this.renderRow(n, false)).join('')
+        : `<span class="sel-empty">пусто · колесо по дню — новая задача</span>`;
     } else if (this.tab === 'all') {
       const items = this.all().filter(n => inMonth(n) && byFilter(n))
         .sort((a, b) => a.date.localeCompare(b.date));
-      body = items.length ? items.map(n => this.renderItem(n, n.done)).join('')
-        : `<span style="color:var(--text-faint)">в этом месяце пусто</span>`;
+      body = items.length ? items.map(n => this.renderRow(n, n.done)).join('')
+        : `<span class="sel-empty">в этом месяце пусто</span>`;
     } else {
       const done = this.all().filter(n => n.done && byFilter(n))
         .sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
@@ -363,40 +381,51 @@ CalendarPlugins.register({
           <span class="total__label">Σ время · ${done.length} шт</span>
           <span class="total__value">${this.fmtMin(total)}</span>
         </div>
-        ${done.length ? done.map(n => this.renderItem(n, true)).join('')
-          : `<span style="color:var(--text-faint)">нет выполненных задач</span>`}`;
+        ${done.length ? done.map(n => this.renderRow(n, true)).join('')
+          : `<span class="sel-empty">нет выполненных задач</span>`}`;
     }
 
     const todayK = CalendarApp.key(new Date());
     return {
-      title: `tasks <button class="wbtn" data-add="${todayK}" title="новая задача на сегодня">+</button>`,
-      html: tabs + swatches + `<div class="notelist">${body}</div>`,
+      title: `Задачи <button class="wbtn" data-add="${todayK}" title="новая задача на сегодня">+</button>`,
+      html: tabs + filters + `<div class="notelist">${body}</div>`,
     };
   },
 
   widgetSelected(ctx) {
-    const d = ctx.state.selected;
-    if (!d) return { title: 'selected', html: `<div class="sel-empty">кликните по дате…</div>` };
+    const d = ctx.state.selected || new Date();
     const k = CalendarApp.key(d);
-    const items = (this.notes[k] || []).map(n => this.renderItem(n, !!n.done));
-    const label = `${d.getDate()} <span class="muted">${d.toLocaleDateString('ru-RU', { month: 'long' })}, ${d.toLocaleDateString('ru-RU', { weekday: 'short' })}</span>`;
+    const wd = d.toLocaleDateString('ru-RU', { weekday: 'short' }).replace('.', '');
+    const label = `${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}, ${wd.charAt(0).toUpperCase() + wd.slice(1)}`;
+    const list = this.notes[k] || [];
     return {
-      title: 'selected',
+      title: 'Выбранная дата',
       html: `
         <div class="sel-date">${label}</div>
-        ${items.length ? `<div class="notelist" style="margin-bottom:12px">${items.join('')}</div>`
+        ${list.length ? `<div class="cards">${list.map(n => this.renderCard(n)).join('')}</div>`
           : `<div class="sel-empty">на этот день задач нет</div>`}
         <button class="addbtn" data-add="${k}">+ Добавить задачу</button>`,
     };
   },
 
-  renderItem(n, done) {
+  renderRow(n, done) {
     return `<div class="note-item ${done ? 'note-item--done' : ''}" data-open-note="${n.id}" data-ndate="${n.date}">
-      <span class="note-dot note-dot--${n.color}"></span>
-      <span class="note-item__text">${n.text}</span>
-      <span class="note-item__meta">${done ? new Date(n.doneAt || Date.now()).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : (+n.date.slice(8)) + ' дн'}</span>
+      <button class="note-item__check" data-toggle="${n.id}" data-tdate="${n.date}" title="${done ? 'вернуть' : 'выполнено'}">${done ? '✓' : ''}</button>
+      <span class="note-item__text">${this.esc(n.text)}</span>
       ${n.est ? `<span class="note-item__est">${this.fmtMin(n.est)}</span>` : ''}
       ${n.link ? '<span class="note-item__link">↗</span>' : ''}
+    </div>`;
+  },
+
+  renderCard(n) {
+    const sub = n.est ? this.fmtMin(n.est) : 'в течение дня';
+    return `<div class="task-card ${n.done ? 'task-card--done' : ''}" data-open-note="${n.id}" data-ndate="${n.date}">
+      <span class="task-card__icon task-card__icon--${n.color}">●</span>
+      <div class="task-card__body">
+        <div class="task-card__title">${this.esc(n.text)}</div>
+        <div class="task-card__sub">${sub}${n.link ? ' · ↗' : ''}</div>
+      </div>
+      <span class="task-card__more">⋮</span>
     </div>`;
   },
 });

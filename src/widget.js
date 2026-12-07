@@ -4,7 +4,7 @@
  * Синхронизация окон — событие 'storage' + перезапись.
  */
 (() => {
-  const KEY = 'cal-…otes';
+  const KEY = 'cal:notes';
   const COLORS = ['red', 'accent', 'blue', 'orange'];
 
   const $ = (s) => document.querySelector(s);

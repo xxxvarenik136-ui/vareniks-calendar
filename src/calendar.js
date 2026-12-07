@@ -139,6 +139,11 @@ window.CalendarApp = (() => {
 
     CalendarPlugins.emit('onMonthRender', v.getMonth() + 1, v.getFullYear(), ctx);
     renderSidebar();
+    renderSummary();
+  }
+
+  function renderSummary() {
+    el.summary.innerHTML = CalendarPlugins.emit('summary', ctx).find(Boolean) || '';
   }
 
   function renderSidebar() {
@@ -187,6 +192,10 @@ window.CalendarApp = (() => {
       if (b) setMode(b.dataset.mode);
     });
 
+    el.showAll?.addEventListener('click', () => {
+      el.sidebar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
     el.grid.addEventListener('click', (e) => {
       const cellEl = e.target.closest('.cell');
       if (!cellEl) return;
@@ -214,6 +223,8 @@ window.CalendarApp = (() => {
     el.sidebar = document.getElementById('sidebar');
     el.status = document.getElementById('statusbar');
     el.viewtabs = document.getElementById('viewtabs');
+    el.summary = document.getElementById('cal-summary');
+    el.showAll = document.getElementById('show-all');
     el.prev = document.getElementById('prev-month');
     el.next = document.getElementById('next-month');
     el.today = document.getElementById('today-btn');
