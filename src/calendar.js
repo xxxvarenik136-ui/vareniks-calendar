@@ -227,18 +227,6 @@ window.CalendarApp = (() => {
     bind();
     render();
 
-    // виджет может попросить «перейти к дате»
-    if (window.desktop && window.desktop.onGoto) {
-      window.desktop.onGoto((ds) => {
-        const [yy, mm, dd] = ds.split('-').map(Number);
-        state.selected = new Date(yy, mm - 1, dd);
-        state.view = state.mode === 'month' ? new Date(yy, mm - 1, 1)
-          : state.mode === 'week' ? mondayOf(new Date(yy, mm - 1, dd))
-          : new Date(yy, mm - 1, dd);
-        render();
-      });
-    }
-
     setInterval(() => CalendarPlugins.emit('onTick', ctx), 1000);
   }
 

@@ -21,7 +21,3 @@ CalendarPlugins.register({
 });
 
 CalendarApp.start();
-
-if (window.desktop && window.desktop.isWidget) {
-  document.body.classList.add('widget-mode');
-}
