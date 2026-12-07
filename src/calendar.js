@@ -139,7 +139,6 @@ window.CalendarApp = (() => {
 
     CalendarPlugins.emit('onMonthRender', v.getMonth() + 1, v.getFullYear(), ctx);
     renderSidebar();
-    renderSummary();
   }
 
   function renderSidebar() {
@@ -148,10 +147,6 @@ window.CalendarApp = (() => {
         <div class="widget__title">${w.title}</div>
         <div class="widget__body">${w.html}</div>
       </div>`).join('');
-  }
-
-  function renderSummary() {
-    el.summary.innerHTML = CalendarPlugins.emit('summary', ctx).find(Boolean) || '';
   }
 
   /* ---------- navigation ---------- */
@@ -191,9 +186,6 @@ window.CalendarApp = (() => {
       const b = e.target.closest('[data-mode]');
       if (b) setMode(b.dataset.mode);
     });
-    el.showAll?.addEventListener('click', () => {
-      el.sidebar.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
 
     el.grid.addEventListener('click', (e) => {
       const cellEl = e.target.closest('.cell');
@@ -221,8 +213,6 @@ window.CalendarApp = (() => {
     el.weekdays = document.getElementById('weekdays');
     el.sidebar = document.getElementById('sidebar');
     el.status = document.getElementById('statusbar');
-    el.summary = document.getElementById('cal-summary');
-    el.showAll = document.getElementById('show-all');
     el.viewtabs = document.getElementById('viewtabs');
     el.prev = document.getElementById('prev-month');
     el.next = document.getElementById('next-month');

@@ -318,22 +318,6 @@ CalendarPlugins.register({
     });
   },
 
-  /* ---------- статус «N задач на этой неделе» ---------- */
-  summary(ctx) {
-    const anchor = ctx.state.mode === 'month'
-      ? (ctx.state.selected && ctx.state.selected.getMonth() === ctx.state.view.getMonth()
-          ? ctx.state.selected : new Date())
-      : ctx.state.view;
-    const wStart = CalendarApp.mondayOf(anchor);
-    let count = 0;
-    for (let i = 0; i < 7; i++) {
-      const k = CalendarApp.key(CalendarApp.addDays(wStart, i));
-      count += (this.notes[k] || []).filter(n => !n.done).length;
-    }
-    const word = count === 1 ? 'задача' : (count >= 2 && count <= 4 ? 'задачи' : 'задач');
-    return `${count} ${word} на этой неделе`;
-  },
-
   /* ---------- sidebar: виджеты «Задачи» и «Выбранная дата» ---------- */
   sidebar(ctx) {
     return [this.widgetTasks(ctx), this.widgetSelected(ctx)];
@@ -353,7 +337,7 @@ CalendarPlugins.register({
         `<button class="fbtn fbtn--${c.id} ${this.filter === c.id ? 'is-active' : ''}" data-notes-filter="${c.id}"></button>`).join('')}
     </div>`;
 
-    const tabDef = [['active', 'Активные'], ['done', 'Выполненные'], ['all', 'Все']];
+    const tabDef = [['active', 'активные'], ['done', 'выполненные'], ['all', 'все']];
     const tabs = `<div class="tabs">
       ${tabDef.map(([id, label]) =>
         `<button class="tab ${this.tab === id ? 'is-active' : ''}" data-notes-tab="${id}">${label}</button>`).join('')}
@@ -385,18 +369,19 @@ CalendarPlugins.register({
 
     const todayK = CalendarApp.key(new Date());
     return {
-      title: `Задачи <button class="wbtn" data-add="${todayK}" title="новая задача на сегодня">+</button>`,
+      title: `tasks <button class="wbtn" data-add="${todayK}" title="новая задача на сегодня">+</button>`,
       html: tabs + swatches + `<div class="notelist">${body}</div>`,
     };
   },
 
   widgetSelected(ctx) {
-    const d = ctx.state.selected || new Date();
+    const d = ctx.state.selected;
+    if (!d) return { title: 'selected', html: `<div class="sel-empty">кликните по дате…</div>` };
     const k = CalendarApp.key(d);
     const items = (this.notes[k] || []).map(n => this.renderItem(n, !!n.done));
     const label = `${d.getDate()} <span class="muted">${d.toLocaleDateString('ru-RU', { month: 'long' })}, ${d.toLocaleDateString('ru-RU', { weekday: 'short' })}</span>`;
     return {
-      title: 'Выбранная дата',
+      title: 'selected',
       html: `
         <div class="sel-date">${label}</div>
         ${items.length ? `<div class="notelist" style="margin-bottom:12px">${items.join('')}</div>`
