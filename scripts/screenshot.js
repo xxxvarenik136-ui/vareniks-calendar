@@ -34,14 +34,18 @@ app.whenReady().then(async () => {
   });
 
   await win.loadFile(path.join(ROOT, 'index.html'));
-  await new Promise(r => setTimeout(r, 600));
+  await new Promise(r => setTimeout(r, 400));
 
-  // демо-данные и выбранная дата
+  // демо-данные: пишем в localStorage и надёжно перезагружаем страницу
   await win.webContents.executeJavaScript(`
     localStorage.setItem('cal:notes', ${JSON.stringify(JSON.stringify(DEMO))});
-    location.reload();
   `);
-  await new Promise(r => setTimeout(r, 1600));
+  await new Promise((res) => {
+    win.webContents.once('did-finish-load', res);
+    win.webContents.reload();
+  });
+  await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)').catch(() => {});
+  await new Promise(r => setTimeout(r, 500));
   await win.webContents.executeJavaScript(`
     (() => {
       const c = document.querySelector('.cell[data-date="2026-12-07"]');

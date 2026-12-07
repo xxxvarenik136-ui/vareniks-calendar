@@ -62,6 +62,7 @@ CalendarPlugins.register({
   /* ---------- интеграция с сеткой ---------- */
   cell(date) {
     const list = this.notes[this.key(date)] || [];
+    const planned = list.reduce((s, n) => s + (+n.est || 0), 0);
     return {
       pins: list.map(n => ({
         id: 'note-' + n.id,
@@ -72,6 +73,7 @@ CalendarPlugins.register({
           nlink: n.link || '', ndone: n.done ? '1' : '0',
         },
       })),
+      badge: planned ? this.fmtMin(planned) : '',
     };
   },
 

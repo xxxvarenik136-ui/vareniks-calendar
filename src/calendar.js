@@ -109,7 +109,8 @@ window.CalendarApp = (() => {
       ? `<span class="pin pin--purple">+${extraPins.length - max}</span>` : '';
 
     return `<div class="${classes.join(' ')}" data-date="${key(date)}">
-      <div class="cell__num">${dayNum}${badge ? ` <span style="color:var(--text-faint);font-size:10px">${badge}</span>` : ''}</div>
+      <div class="cell__num">${dayNum}</div>
+      ${badge ? `<div class="cell__badge">${badge}</div>` : ''}
       <div class="cell__pins">${pinsHtml}${more}</div>
     </div>`;
   }
