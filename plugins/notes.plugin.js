@@ -378,7 +378,7 @@ CalendarPlugins.register({
     const d = ctx.state.selected;
     if (!d) return { title: 'selected', html: `<div class="sel-empty">кликните по дате…</div>` };
     const k = CalendarApp.key(d);
-    const items = (this.notes[k] || []).map(n => this.renderItem(n, !!n.done));
+    const items = (this.notes[k] || []).map(n => this.renderItem({ ...n, date: k }, !!n.done));
     const label = `${d.getDate()} <span class="muted">${d.toLocaleDateString('ru-RU', { month: 'long' })}, ${d.toLocaleDateString('ru-RU', { weekday: 'short' })}</span>`;
     return {
       title: 'selected',
@@ -394,7 +394,7 @@ CalendarPlugins.register({
     return `<div class="note-item ${done ? 'note-item--done' : ''}" data-open-note="${n.id}" data-ndate="${n.date}">
       <span class="note-dot note-dot--${n.color}"></span>
       <span class="note-item__text">${n.text}</span>
-      <span class="note-item__meta">${done ? new Date(n.doneAt || Date.now()).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : (+n.date.slice(8)) + ' дн'}</span>
+      <span class="note-item__meta">${done ? new Date(n.doneAt || Date.now()).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : (+(n.date || '').slice(8)) + ' дн'}</span>
       ${n.est ? `<span class="note-item__est">${this.fmtMin(n.est)}</span>` : ''}
       ${n.link ? '<span class="note-item__link">↗</span>' : ''}
     </div>`;
