@@ -178,6 +178,16 @@ window.CalendarApp = (() => {
     render();
     renderStatus();
 
+    // виджет может попросить «перейти к дате»
+    if (window.desktop && window.desktop.onGoto) {
+      window.desktop.onGoto((ds) => {
+        const [yy, mm, dd] = ds.split('-').map(Number);
+        state.selected = new Date(yy, mm - 1, dd);
+        state.view = new Date(yy, mm - 1, 1);
+        render();
+      });
+    }
+
     setInterval(() => CalendarPlugins.emit('onTick', ctx), 1000);
   }
 

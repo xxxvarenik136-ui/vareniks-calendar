@@ -28,6 +28,14 @@ CalendarPlugins.register({
     this.buildMenu();
     this.bindGrid();
     this.bindDelegates();
+
+    // live-синхронизация с окном виджета (общий localStorage)
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'cal:notes') {
+        try { this.notes = JSON.parse(e.newValue) || {}; } catch {}
+        this.ctx.rerender();
+      }
+    });
   },
 
   save() { this.ctx.store.set('notes', this.notes); },

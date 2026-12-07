@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#10151c"/>
+      <stop offset="1" stop-color="#0a0d12"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7ee787"/>
+      <stop offset="1" stop-color="#58a6ff"/>
+    </linearGradient>
+  </defs>
+  <!-- squircle -->
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#bg)" stroke="#1f2630" stroke-width="4"/>
+  <!-- calendar body -->
+  <rect x="52" y="66" width="152" height="140" rx="18" fill="#12161b" stroke="#2b3442" stroke-width="5"/>
+  <!-- header bar -->
+  <path d="M52 100 L52 84 Q52 66 70 66 L186 66 Q204 66 204 84 L204 100 Z" fill="url(#top)"/>
+  <!-- rings -->
+  <rect x="84" y="46" width="12" height="34" rx="6" fill="#58a6ff"/>
+  <rect x="160" y="46" width="12" height="34" rx="6" fill="#7ee787"/>
+  <!-- day grid -->
+  <g fill="#39424f">
+    <rect x="74"  y="118" width="22" height="22" rx="5"/>
+    <rect x="106" y="118" width="22" height="22" rx="5"/>
+    <rect x="168" y="118" width="22" height="22" rx="5"/>
+    <rect x="74"  y="150" width="22" height="22" rx="5"/>
+    <rect x="138" y="150" width="22" height="22" rx="5"/>
+    <rect x="74"  y="182" width="22" height="22" rx="5"/>
+    <rect x="106" y="182" width="22" height="22" rx="5"/>
+    <rect x="168" y="182" width="22" height="22" rx="5"/>
+  </g>
+  <!-- today cell: green -->
+  <rect x="138" y="118" width="22" height="22" rx="5" fill="#7ee787"/>
+  <!-- task cell: orange -->
+  <rect x="138" y="182" width="22" height="22" rx="5" fill="#ffa657"/>
+</svg>
