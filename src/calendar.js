@@ -1,16 +1,19 @@
 /**
- * Calendar Core — рендер сетки, навигация, диспетч хуков плагинов.
+ * Calendar Core — рендер, навигация (месяц/неделя/день), диспетч хуков плагинов.
  */
 window.CalendarApp = (() => {
   const MONTHS_RU = ['Январь','Февраль','Март','Апрель','Май','Июнь',
                      'Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  const MONTHS_RU_GEN = ['января','февраля','марта','апреля','мая','июня',
+                         'июля','августа','сентября','октября','ноября','декабря'];
   const WEEKDAYS_RU = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
 
   const el = {};
   const state = {
-    view: new Date(),          // первый день отображаемого месяца
-    selected: null,            // выбранная дата (Date)
-    pins: new Map(),           // 'YYYY-MM-DD' -> Set<Pin>  (динамические, от плагинов)
+    view: startOfMonth(new Date()), // month: 1-е число; week: понедельник; day: сам день
+    mode: 'month',                 // 'month' | 'week' | 'day'
+    selected: null,
+    pins: new Map(),               // 'YYYY-MM-DD' -> Set<Pin> (динамические, от плагинов)
   };
 
   /* ---------- utils ---------- */
@@ -20,6 +23,9 @@ window.CalendarApp = (() => {
     String(d.getDate()).padStart(2, '0');
   const sameDay = (a, b) => a.getFullYear() === b.getFullYear()
     && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
+  function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
 
   const store = {
     get(k, fallback) {
@@ -45,29 +51,42 @@ window.CalendarApp = (() => {
     rerender: () => render(),
   };
 
-  /* ---------- rendering ---------- */
+  /* ---------- header ---------- */
   function renderHeader() {
-    const m = state.view.getMonth(), y = state.view.getFullYear();
-    el.title.innerHTML = `${MONTHS_RU[m]} <span class="year">${y}</span>`;
+    const v = state.view;
+    if (state.mode === 'month') {
+      el.title.innerHTML = `${MONTHS_RU[v.getMonth()]} <span class="year">${v.getFullYear()}</span>`;
+    } else if (state.mode === 'week') {
+      const a = state.view, b = addDays(state.view, 6);
+      const left = a.getMonth() === b.getMonth()
+        ? `${a.getDate()}–${b.getDate()} ${MONTHS_RU_GEN[a.getMonth()]}`
+        : `${a.getDate()} ${MONTHS_RU_GEN[a.getMonth()]} – ${b.getDate()} ${MONTHS_RU_GEN[b.getMonth()]}`;
+      el.title.innerHTML = `${left} <span class="year">${b.getFullYear()}</span>`;
+    } else {
+      el.title.innerHTML = `${v.getDate()} ${MONTHS_RU_GEN[v.getMonth()]} <span class="year">${v.getFullYear()}</span>`;
+    }
+    document.body.classList.toggle('mode-day', state.mode === 'day');
+    document.body.classList.toggle('mode-week', state.mode === 'week');
   }
 
   function renderWeekdays() {
     el.weekdays.innerHTML = WEEKDAYS_RU.map((w, i) =>
-      `<div class="weekday" ${i >= 5 ? 'data-weekend' : ''}>${w}</div>`).join('');
+      `<div class="weekday" ${i === 5 ? 'data-sat' : i === 6 ? 'data-sun' : ''}>${w}</div>`).join('');
   }
 
-  function renderCell(dayNum, date, isOther) {
+  /* ---------- cells ---------- */
+  function cellHtml(dayNum, date, isOther) {
     const today = new Date();
     const classes = ['cell'];
     const extraPins = [];
     let badge = '';
 
     if (isOther) classes.push('cell--other');
-    if (dayNum === today.getDate() && date.getMonth() === today.getMonth()
-        && date.getFullYear() === today.getFullYear()) classes.push('cell--today');
+    if (sameDay(date, today)) classes.push('cell--today');
     if (state.selected && sameDay(date, state.selected)) classes.push('cell--selected');
     const dow = date.getDay();
-    if (dow === 0 || dow === 6) classes.push('cell--weekend');
+    if (dow === 6) classes.push('cell--sat');
+    if (dow === 0) classes.push('cell--sun');
 
     // ---- хуки плагинов ----
     for (const res of CalendarPlugins.emit('cell', date, ctx)) {
@@ -79,67 +98,102 @@ window.CalendarApp = (() => {
     const dynamic = state.pins.get(key(date));
     if (dynamic) extraPins.push(...dynamic);
 
-    const pinsHtml = extraPins.slice(0, 3).map(p => {
+    const max = state.mode === 'day' ? Infinity : 3;
+    const pinsHtml = extraPins.slice(0, max).map(p => {
       const attrs = p.attrs
         ? Object.entries(p.attrs).map(([k, v]) => `data-${k}="${String(v).replace(/"/g, '&quot;')}"`).join(' ')
         : '';
       return `<span class="pin pin--${p.color || 'accent'}" ${attrs} title="${p.text}">${p.text}</span>`;
     }).join('');
-    const more = extraPins.length > 3 ? `<span class="pin pin--blue">+${extraPins.length - 3}</span>` : '';
+    const more = extraPins.length > max
+      ? `<span class="pin pin--purple">+${extraPins.length - max}</span>` : '';
 
     return `<div class="${classes.join(' ')}" data-date="${key(date)}">
-      <div class="cell__num"><span>${dayNum}</span>${badge ? `<span class="cell__badge">${badge}</span>` : ''}</div>
+      <div class="cell__num">${dayNum}${badge ? ` <span style="color:var(--text-faint);font-size:10px">${badge}</span>` : ''}</div>
       <div class="cell__pins">${pinsHtml}${more}</div>
     </div>`;
   }
 
   function render() {
     renderHeader();
-    const y = state.view.getFullYear(), m = state.view.getMonth();
-    const first = new Date(y, m, 1);
-    const startOffset = (first.getDay() + 6) % 7; // Пн=0 … Вс=6
-    const start = new Date(y, m, 1 - startOffset);
+    const v = state.view;
 
-    let html = '';
-    for (let i = 0; i < 42; i++) {
-      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-      html += renderCell(d.getDate(), d, d.getMonth() !== m);
+    if (state.mode === 'month') {
+      const start = addDays(mondayOf(v), 0);
+      let html = '';
+      for (let i = 0; i < 42; i++) {
+        const d = addDays(start, i);
+        html += cellHtml(d.getDate(), d, d.getMonth() !== v.getMonth());
+      }
+      el.grid.innerHTML = html;
+    } else if (state.mode === 'week') {
+      let html = '';
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(v, i);
+        html += cellHtml(d.getDate(), d, false);
+      }
+      el.grid.innerHTML = html;
+    } else {
+      el.grid.innerHTML = cellHtml(v.getDate(), v, false).replace('class="cell', 'class="cell daypanel');
     }
-    el.grid.innerHTML = html;
 
-    CalendarPlugins.emit('onMonthRender', m + 1, y, ctx);
+    CalendarPlugins.emit('onMonthRender', v.getMonth() + 1, v.getFullYear(), ctx);
     renderSidebar();
+    renderSummary();
   }
 
   function renderSidebar() {
-    el.sidebar.innerHTML = CalendarPlugins.emit('sidebar', ctx)
-      .filter(Boolean)
-      .map(w => `<div class="widget">
+    const widgets = CalendarPlugins.emit('sidebar', ctx).flat().filter(Boolean);
+    el.sidebar.innerHTML = widgets.map(w => `<div class="widget ${w.class || ''}">
         <div class="widget__title">${w.title}</div>
         <div class="widget__body">${w.html}</div>
       </div>`).join('');
   }
 
-  function renderStatus() {
-    const plugins = CalendarPlugins.all();
-    el.status.innerHTML = `
-      <span><span class="dot"></span>core v0.1</span>
-      <span>plugins: ${plugins.length}</span>
-      <span>${plugins.map(p => p.id).join(' · ') || '—'}</span>
-      <span class="statusbar__plugins">electron-ready · widget-mode: off</span>`;
+  function renderSummary() {
+    el.summary.innerHTML = CalendarPlugins.emit('summary', ctx).find(Boolean) || '';
   }
 
   /* ---------- navigation ---------- */
-  function shiftMonth(delta) {
-    state.view = new Date(state.view.getFullYear(), state.view.getMonth() + delta, 1);
+  function shift(delta) {
+    if (state.mode === 'month') state.view = new Date(state.view.getFullYear(), state.view.getMonth() + delta, 1);
+    else if (state.mode === 'week') state.view = addDays(state.view, 7 * delta);
+    else state.view = addDays(state.view, delta);
+    render();
+  }
+
+  function goToday() {
+    const t = new Date();
+    state.selected = t;
+    state.view = state.mode === 'month' ? startOfMonth(t)
+      : state.mode === 'week' ? mondayOf(t) : t;
+    render();
+  }
+
+  function setMode(mode) {
+    if (state.mode === mode) return;
+    const anchor = state.selected || state.view;
+    state.mode = mode;
+    state.view = mode === 'month' ? startOfMonth(anchor)
+      : mode === 'week' ? mondayOf(anchor) : anchor;
+    el.viewtabs?.querySelectorAll('button').forEach(b =>
+      b.classList.toggle('is-active', b.dataset.mode === mode));
     render();
   }
 
   /* ---------- events ---------- */
   function bind() {
-    el.prev.addEventListener('click', () => shiftMonth(-1));
-    el.next.addEventListener('click', () => shiftMonth(1));
-    el.today.addEventListener('click', () => { state.view = new Date(); state.view.setDate(1); render(); });
+    el.prev.addEventListener('click', () => shift(-1));
+    el.next.addEventListener('click', () => shift(1));
+    el.today?.addEventListener('click', goToday);
+
+    el.viewtabs?.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mode]');
+      if (b) setMode(b.dataset.mode);
+    });
+    el.showAll?.addEventListener('click', () => {
+      el.sidebar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
 
     el.grid.addEventListener('click', (e) => {
       const cellEl = e.target.closest('.cell');
@@ -151,9 +205,12 @@ window.CalendarApp = (() => {
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') shiftMonth(-1);
-      if (e.key === 'ArrowRight') shiftMonth(1);
-      if (e.key === 't' || e.key === 'е') { state.view = new Date(); state.view.setDate(1); render(); }
+      if (e.key === 'ArrowLeft') shift(-1);
+      if (e.key === 'ArrowRight') shift(1);
+      if (e.key === 't' || e.key === 'е') goToday();
+      if (e.key === '1') setMode('month');
+      if (e.key === '2') setMode('week');
+      if (e.key === '3') setMode('day');
     });
   }
 
@@ -164,6 +221,9 @@ window.CalendarApp = (() => {
     el.weekdays = document.getElementById('weekdays');
     el.sidebar = document.getElementById('sidebar');
     el.status = document.getElementById('statusbar');
+    el.summary = document.getElementById('cal-summary');
+    el.showAll = document.getElementById('show-all');
+    el.viewtabs = document.getElementById('viewtabs');
     el.prev = document.getElementById('prev-month');
     el.next = document.getElementById('next-month');
     el.today = document.getElementById('today-btn');
@@ -176,14 +236,15 @@ window.CalendarApp = (() => {
     renderWeekdays();
     bind();
     render();
-    renderStatus();
 
     // виджет может попросить «перейти к дате»
     if (window.desktop && window.desktop.onGoto) {
       window.desktop.onGoto((ds) => {
         const [yy, mm, dd] = ds.split('-').map(Number);
         state.selected = new Date(yy, mm - 1, dd);
-        state.view = new Date(yy, mm - 1, 1);
+        state.view = state.mode === 'month' ? new Date(yy, mm - 1, 1)
+          : state.mode === 'week' ? mondayOf(new Date(yy, mm - 1, dd))
+          : new Date(yy, mm - 1, dd);
         render();
       });
     }
@@ -191,5 +252,5 @@ window.CalendarApp = (() => {
     setInterval(() => CalendarPlugins.emit('onTick', ctx), 1000);
   }
 
-  return { start, ctx, state };
+  return { start, ctx, state, key, mondayOf, addDays };
 })();

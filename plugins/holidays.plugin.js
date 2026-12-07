@@ -26,7 +26,7 @@ CalendarPlugins.register({
     } else {
       const dow = date.getDay();
       if (dow === 0 || dow === 6) {
-        out.pins.push({ id: 'we', text: 'off', color: 'yellow' });
+        out.pins.push({ id: 'we', text: 'off', color: 'off' });
       }
     }
     return out;

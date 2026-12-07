@@ -310,12 +310,36 @@ CalendarPlugins.register({
       const tab = e.target.closest('[data-notes-tab]');
       if (tab) { this.tab = tab.dataset.notesTab; this.ctx.rerender(); return; }
       const f = e.target.closest('[data-notes-filter]');
-      if (f) { this.filter = f.dataset.notesFilter; this.ctx.rerender(); }
+      if (f) { this.filter = f.dataset.notesFilter; this.ctx.rerender(); return; }
+      const add = e.target.closest('[data-add]');
+      if (add) { this.openModal({ date: add.dataset.add }); return; }
+      const open = e.target.closest('[data-open-note]');
+      if (open) this.openModal({ date: open.dataset.ndate, noteId: open.dataset.openNote });
     });
   },
 
-  /* ---------- sidebar с вкладками ---------- */
+  /* ---------- статус «N задач на этой неделе» ---------- */
+  summary(ctx) {
+    const anchor = ctx.state.mode === 'month'
+      ? (ctx.state.selected && ctx.state.selected.getMonth() === ctx.state.view.getMonth()
+          ? ctx.state.selected : new Date())
+      : ctx.state.view;
+    const wStart = CalendarApp.mondayOf(anchor);
+    let count = 0;
+    for (let i = 0; i < 7; i++) {
+      const k = CalendarApp.key(CalendarApp.addDays(wStart, i));
+      count += (this.notes[k] || []).filter(n => !n.done).length;
+    }
+    const word = count === 1 ? 'задача' : (count >= 2 && count <= 4 ? 'задачи' : 'задач');
+    return `${count} ${word} на этой неделе`;
+  },
+
+  /* ---------- sidebar: виджеты «Задачи» и «Выбранная дата» ---------- */
   sidebar(ctx) {
+    return [this.widgetTasks(ctx), this.widgetSelected(ctx)];
+  },
+
+  widgetTasks(ctx) {
     const y = ctx.state.view.getFullYear(), m = ctx.state.view.getMonth();
     const inMonth = (n) => {
       const [yy, mm] = n.date.split('-').map(Number);
@@ -329,9 +353,10 @@ CalendarPlugins.register({
         `<button class="fbtn fbtn--${c.id} ${this.filter === c.id ? 'is-active' : ''}" data-notes-filter="${c.id}"></button>`).join('')}
     </div>`;
 
+    const tabDef = [['active', 'Активные'], ['done', 'Выполненные'], ['all', 'Все']];
     const tabs = `<div class="tabs">
-      <button class="tab ${this.tab === 'active' ? 'is-active' : ''}" data-notes-tab="active">активные</button>
-      <button class="tab ${this.tab === 'done' ? 'is-active' : ''}" data-notes-tab="done">выполненные</button>
+      ${tabDef.map(([id, label]) =>
+        `<button class="tab ${this.tab === id ? 'is-active' : ''}" data-notes-tab="${id}">${label}</button>`).join('')}
     </div>`;
 
     let body = '';
@@ -339,7 +364,12 @@ CalendarPlugins.register({
       const items = this.all().filter(n => !n.done && inMonth(n) && byFilter(n))
         .sort((a, b) => a.date.localeCompare(b.date));
       body = items.length ? items.map(n => this.renderItem(n, false)).join('')
-        : `<span style="color:var(--text-faint)">пусто · СКМ по дню</span>`;
+        : `<span style="color:var(--text-faint)">пусто · нажми колесо на дне</span>`;
+    } else if (this.tab === 'all') {
+      const items = this.all().filter(n => inMonth(n) && byFilter(n))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      body = items.length ? items.map(n => this.renderItem(n, n.done)).join('')
+        : `<span style="color:var(--text-faint)">в этом месяце пусто</span>`;
     } else {
       const done = this.all().filter(n => n.done && byFilter(n))
         .sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
@@ -353,11 +383,30 @@ CalendarPlugins.register({
           : `<span style="color:var(--text-faint)">нет выполненных задач</span>`}`;
     }
 
-    return { title: 'tasks', html: tabs + swatches + `<div class="notelist">${body}</div>` };
+    const todayK = CalendarApp.key(new Date());
+    return {
+      title: `Задачи <button class="wbtn" data-add="${todayK}" title="новая задача на сегодня">+</button>`,
+      html: tabs + swatches + `<div class="notelist">${body}</div>`,
+    };
+  },
+
+  widgetSelected(ctx) {
+    const d = ctx.state.selected || new Date();
+    const k = CalendarApp.key(d);
+    const items = (this.notes[k] || []).map(n => this.renderItem(n, !!n.done));
+    const label = `${d.getDate()} <span class="muted">${d.toLocaleDateString('ru-RU', { month: 'long' })}, ${d.toLocaleDateString('ru-RU', { weekday: 'short' })}</span>`;
+    return {
+      title: 'Выбранная дата',
+      html: `
+        <div class="sel-date">${label}</div>
+        ${items.length ? `<div class="notelist" style="margin-bottom:12px">${items.join('')}</div>`
+          : `<div class="sel-empty">на этот день задач нет</div>`}
+        <button class="addbtn" data-add="${k}">+ Добавить задачу</button>`,
+    };
   },
 
   renderItem(n, done) {
-    return `<div class="note-item ${done ? 'note-item--done' : ''}">
+    return `<div class="note-item ${done ? 'note-item--done' : ''}" data-open-note="${n.id}" data-ndate="${n.date}">
       <span class="note-dot note-dot--${n.color}"></span>
       <span class="note-item__text">${n.text}</span>
       <span class="note-item__meta">${done ? new Date(n.doneAt || Date.now()).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : (+n.date.slice(8)) + ' дн'}</span>

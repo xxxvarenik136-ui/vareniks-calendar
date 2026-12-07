@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Varenik's Calendar</title>
+  <title>varenik's calendar</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
@@ -11,32 +11,62 @@
 </head>
 <body>
   <div class="app">
+    <div class="mascot" aria-hidden="true">
+      <svg viewBox="0 0 120 90" width="120" height="90">
+        <path d="M20 70 Q14 40 40 30 Q60 22 80 30 Q106 40 100 70 Z" fill="#c9955f"/>
+        <path d="M20 70 Q14 48 34 36 Q52 27 60 27 Q68 27 86 36 Q106 48 100 70 Z" fill="#d8a56b" opacity="0.6"/>
+        <path d="M45 18 L52 8 L60 16 L68 8 L75 18 Z" fill="#f2c14e"/>
+        <circle cx="48" cy="55" r="2.6" fill="#3a2a1c"/><circle cx="72" cy="55" r="2.6" fill="#3a2a1c"/>
+        <ellipse cx="40" cy="62" rx="4" ry="2.4" fill="#e8927c" opacity="0.7"/>
+        <ellipse cx="80" cy="62" rx="4" ry="2.4" fill="#e8927c" opacity="0.7"/>
+        <path d="M56 62 Q60 65 64 62" stroke="#3a2a1c" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+      </svg>
+    </div>
+
     <header class="header">
-      <div class="header__left">
-        <div class="logo">
-          <span class="logo__mark">▚</span>
-          <span class="logo__text">varenik's calendar</span>
+      <div class="brand">
+        <div class="brand__icon" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="40" height="40">
+            <rect x="4" y="6" width="32" height="30" rx="8" fill="#f4f1e8"/>
+            <rect x="4" y="6" width="32" height="9" rx="4.5" fill="#e2ddd0"/>
+            <circle cx="12" cy="4" r="2.6" fill="#f4f1e8"/><circle cx="28" cy="4" r="2.6" fill="#f4f1e8"/>
+            <circle cx="15" cy="23" r="1.8" fill="#2b2b33"/><circle cx="25" cy="23" r="1.8" fill="#2b2b33"/>
+            <path d="M17 28 Q20 30.5 23 28" stroke="#2b2b33" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+          </svg>
         </div>
+        <span class="brand__name">varenik's calendar</span>
+        <span class="brand__dot"></span>
       </div>
+
       <div class="header__center">
-        <button class="nav-btn" id="prev-month" aria-label="Предыдущий месяц">←</button>
-        <h1 class="month-title" id="month-title">Месяц</h1>
-        <button class="nav-btn" id="next-month" aria-label="Следующий месяц">→</button>
+        <button class="nav-btn" id="prev-month" aria-label="Назад">‹</button>
+        <h1 class="title" id="month-title">Месяц</h1>
+        <button class="nav-btn" id="next-month" aria-label="Вперёд">›</button>
       </div>
+
       <div class="header__right">
-        <button class="today-btn" id="today-btn">today</button>
+        <div class="viewtabs" id="viewtabs">
+          <button data-mode="month" class="is-active">Месяц</button>
+          <button data-mode="week">Неделя</button>
+          <button data-mode="day">День</button>
+        </div>
+        <button class="nav-btn" id="settings-btn" title="Настройки — скоро">⚙</button>
       </div>
     </header>
 
     <main class="main">
-      <section class="calendar-wrap">
+      <section class="calendar-card">
         <div class="weekdays" id="weekdays"></div>
         <div class="grid" id="grid"></div>
+        <div class="calfoot">
+          <span class="calfoot__sum" id="cal-summary"></span>
+          <button class="calfoot__all" id="show-all">Показать все →</button>
+        </div>
       </section>
       <aside class="sidebar" id="sidebar"></aside>
     </main>
 
-    <footer class="statusbar" id="statusbar"></footer>
+    <div class="statusbar" id="statusbar" hidden></div>
   </div>
 
   <script src="src/plugin-system.js"></script>
