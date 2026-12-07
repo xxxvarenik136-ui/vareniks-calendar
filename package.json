@@ -1,0 +1,29 @@
+{
+  "name": "varenik-calendar",
+  "productName": "Varenik's Calendar",
+  "version": "0.1.0",
+  "description": "Modular desktop calendar with plugin system",
+  "author": "local",
+  "license": "MIT",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "widget": "electron . --widget",
+    "dist": "electron-builder --win portable",
+    "dist:installer": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "dev.local.calendar-core",
+    "files": ["electron/**/*", "src/**/*", "plugins/**/*", "index.html", "styles.css"],
+    "win": {
+      "target": ["portable", "nsis"],
+      "icon": "build/icon.ico"
+    },
+    "portable": { "artifactName": "VareniksCalendar.exe" },
+    "nsis": { "oneClick": true, "artifactName": "VareniksCalendar-Setup.exe" }
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  }
+}

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Varenik's Calendar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="header__left">
+        <div class="logo">
+          <span class="logo__mark">▚</span>
+          <span class="logo__text">varenik's calendar</span>
+        </div>
+      </div>
+      <div class="header__center">
+        <button class="nav-btn" id="prev-month" aria-label="Предыдущий месяц">←</button>
+        <h1 class="month-title" id="month-title">Месяц</h1>
+        <button class="nav-btn" id="next-month" aria-label="Следующий месяц">→</button>
+      </div>
+      <div class="header__right">
+        <button class="today-btn" id="today-btn">today</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="calendar-wrap">
+        <div class="weekdays" id="weekdays"></div>
+        <div class="grid" id="grid"></div>
+      </section>
+      <aside class="sidebar" id="sidebar"></aside>
+    </main>
+
+    <footer class="statusbar" id="statusbar"></footer>
+  </div>
+
+  <script src="src/plugin-system.js"></script>
+  <script src="src/calendar.js"></script>
+  <!-- Плагины подключаются здесь. Каждый регистрируется через CalendarPlugins.register(...) -->
+  <script src="plugins/holidays.plugin.js"></script>
+  <script src="plugins/notes.plugin.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>
