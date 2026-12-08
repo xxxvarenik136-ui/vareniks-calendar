@@ -65,8 +65,11 @@ CalendarPlugins.register({
   cell(date) {
     const list = this.notes[this.key(date)] || [];
     const planned = list.reduce((s, n) => s + (+n.est || 0), 0);
+    // Активные задачи важнее выполненных: при переполнении ячейки
+    // сначала показываем незакрытые, а «+N» прячет в первую очередь done.
+    const ordered = [...list].sort((a, b) => Number(!!a.done) - Number(!!b.done));
     return {
-      pins: list.map(n => ({
+      pins: ordered.map(n => ({
         id: 'note-' + n.id,
         text: (n.done ? '✓ ' : '') + (n.text.slice(0, 12) || '•'),
         color: n.color,
