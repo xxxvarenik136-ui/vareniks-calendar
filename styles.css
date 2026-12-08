@@ -33,6 +33,10 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; }
 
+/* Скрываем все скроллбары: контент листается колесом/тачпадом */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
 body {
   font-family: var(--font);
   font-size: 13px;
@@ -338,8 +342,6 @@ body.sidebar-open .sidebar-shell {
   padding: 14px 16px 18px;
   overflow-y: auto;
 }
-.sidebar::-webkit-scrollbar { width: 4px; }
-.sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 
 @media (max-width: 980px) {
   .sidebar-toggle__label { display: none; }
@@ -433,8 +435,6 @@ body.sidebar-open .sidebar-shell {
 
 /* списки задач */
 .notelist { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
-.notelist::-webkit-scrollbar { width: 3px; }
-.notelist::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 
 .note-item {
   display: flex;
