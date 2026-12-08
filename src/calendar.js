@@ -103,7 +103,8 @@ window.CalendarApp = (() => {
       const attrs = p.attrs
         ? Object.entries(p.attrs).map(([k, v]) => `data-${k}="${String(v).replace(/"/g, '&quot;')}"`).join(' ')
         : '';
-      return `<span class="pin pin--${p.color || 'accent'}" ${attrs} title="${p.text}">${p.text}</span>`;
+      const draggable = p.draggable ? ' draggable="true"' : '';
+      return `<span class="pin pin--${p.color || 'accent'}" ${attrs}${draggable} title="${p.text}">${p.text}</span>`;
     }).join('');
     const more = extraPins.length > max
       ? `<span class="pin pin--purple">+${extraPins.length - max}</span>` : '';
@@ -140,6 +141,7 @@ window.CalendarApp = (() => {
 
     CalendarPlugins.emit('onMonthRender', v.getMonth() + 1, v.getFullYear(), ctx);
     renderSidebar();
+    positionSidebar();
   }
 
   function renderSidebar() {
@@ -148,6 +150,32 @@ window.CalendarApp = (() => {
         <div class="widget__title">${w.title}</div>
         <div class="widget__body">${w.html}</div>
       </div>`).join('');
+  }
+
+  /* ---------- sidebar drawer ---------- */
+  let sidebarOpen = false;
+
+  function positionSidebar() {
+    if (!el.header || !el.sidebarShell) return;
+    const top = el.header.offsetTop + el.header.offsetHeight + 16;
+    el.sidebarShell.style.top = Math.max(12, top) + 'px';
+  }
+
+  function setSidebar(open, persist = true) {
+    sidebarOpen = !!open;
+    document.body.classList.toggle('sidebar-open', sidebarOpen);
+
+    if (el.sidebarToggle) {
+      el.sidebarToggle.setAttribute('aria-expanded', String(sidebarOpen));
+    }
+    if (el.sidebarShell) {
+      el.sidebarShell.setAttribute('aria-hidden', String(!sidebarOpen));
+      el.sidebarShell.inert = !sidebarOpen;
+    }
+
+    if (persist) {
+      try { localStorage.setItem('cal:ui:sidebar', sidebarOpen ? '1' : '0'); } catch {}
+    }
   }
 
   /* ---------- navigation ---------- */
@@ -183,6 +211,18 @@ window.CalendarApp = (() => {
     el.next.addEventListener('click', () => shift(1));
     el.today?.addEventListener('click', goToday);
 
+    el.sidebarToggle?.addEventListener('click', () => setSidebar(!sidebarOpen));
+    el.sidebarClose?.addEventListener('click', () => setSidebar(false));
+    window.addEventListener('resize', () => requestAnimationFrame(positionSidebar));
+
+    // Capture: модалки/меню должны получить Escape первыми.
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && sidebarOpen &&
+          !document.querySelector('.modal.is-open, .ctxmenu.is-open')) {
+        setSidebar(false);
+      }
+    }, true);
+
     el.viewtabs?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-mode]');
       if (b) setMode(b.dataset.mode);
@@ -213,6 +253,10 @@ window.CalendarApp = (() => {
     el.grid = document.getElementById('grid');
     el.weekdays = document.getElementById('weekdays');
     el.sidebar = document.getElementById('sidebar');
+    el.sidebarShell = document.getElementById('sidebar-shell');
+    el.sidebarToggle = document.getElementById('sidebar-toggle');
+    el.sidebarClose = document.getElementById('sidebar-close');
+    el.header = document.querySelector('.header');
     el.status = document.getElementById('statusbar');
     el.viewtabs = document.getElementById('viewtabs');
     el.prev = document.getElementById('prev-month');
@@ -226,6 +270,16 @@ window.CalendarApp = (() => {
 
     renderWeekdays();
     bind();
+
+    let sidebarSaved = false;
+    try { sidebarSaved = localStorage.getItem('cal:ui:sidebar') === '1'; } catch {}
+    setSidebar(sidebarSaved, false);
+    positionSidebar();
+    window.addEventListener('load', positionSidebar);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(positionSidebar).catch(() => {});
+    }
+
     render();
 
     setInterval(() => CalendarPlugins.emit('onTick', ctx), 1000);

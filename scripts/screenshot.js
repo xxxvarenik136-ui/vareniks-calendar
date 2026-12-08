@@ -38,6 +38,7 @@ app.whenReady().then(async () => {
 
   // демо-данные: пишем в localStorage и надёжно перезагружаем страницу
   await win.webContents.executeJavaScript(`
+    localStorage.removeItem('cal:ui:sidebar');
     localStorage.setItem('cal:notes', ${JSON.stringify(JSON.stringify(DEMO))});
   `);
   await new Promise((res) => {
@@ -48,6 +49,7 @@ app.whenReady().then(async () => {
   await new Promise(r => setTimeout(r, 500));
   await win.webContents.executeJavaScript(`
     (() => {
+      document.getElementById('sidebar-toggle').click();
       const c = document.querySelector('.cell[data-date="2026-12-07"]');
       if (c) c.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     })()
@@ -56,7 +58,12 @@ app.whenReady().then(async () => {
   const sel = await win.webContents.executeJavaScript(`document.querySelector('.sel-date')?.textContent || 'no sel'`);
   console.log('selection:', sel);
 
+  // Показать окно на мгновение, чтобы capturePage получил актуальный кадр,
+  // а не последний отрисованный при скрытом окне.
+  win.showInactive();
+  await new Promise(r => setTimeout(r, 400));
   const img = await win.webContents.capturePage();
+  win.hide();
   const out = path.join(ROOT, 'docs', 'preview.png');
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, img.toPNG());

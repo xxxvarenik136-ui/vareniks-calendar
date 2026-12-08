@@ -24,10 +24,12 @@ CalendarPlugins.register({
     this.notes = ctx.store.get('notes', {}); // 'YYYY-MM-DD' -> [{id,text,color,link,est,done}]
     this.tab = 'active';
     this.filter = 'all';
+    this.suppressClickUntil = 0;
     this.buildModal();
     this.buildMenu();
     this.bindGrid();
     this.bindDelegates();
+    this.bindDragAndDrop();
 
     // live-синхронизация с окном виджета (общий localStorage)
     window.addEventListener('storage', (e) => {
@@ -68,6 +70,7 @@ CalendarPlugins.register({
         id: 'note-' + n.id,
         text: (n.done ? '✓ ' : '') + (n.text.slice(0, 12) || '•'),
         color: n.color,
+        draggable: true,
         attrs: {
           note: n.id, ndate: this.key(date),
           nlink: n.link || '', ndone: n.done ? '1' : '0',
@@ -92,24 +95,25 @@ CalendarPlugins.register({
       if (c) this.openModal({ date: c.dataset.date });
     });
 
-    let clickTimer = null;
     // ЛКМ по пину — редактирование (с задержкой, чтобы не мешать dblclick)
     grid.addEventListener('click', (e) => {
+      if (Date.now() < this.suppressClickUntil) return;
       const pin = e.target.closest('.pin[data-note]');
       if (!pin) return;
       e.stopImmediatePropagation();
       e.preventDefault();
-      clearTimeout(clickTimer);
+      clearTimeout(this._clickTimer);
       const d = pin.dataset.ndate, id = pin.dataset.note;
-      clickTimer = setTimeout(() => this.openModal({ date: d, noteId: id }), 260);
+      this._clickTimer = setTimeout(() => this.openModal({ date: d, noteId: id }), 260);
     });
 
     // 2×клик по пину — открыть ссылку
     grid.addEventListener('dblclick', (e) => {
+      if (Date.now() < this.suppressClickUntil) return;
       const pin = e.target.closest('.pin[data-note]');
       if (!pin) return;
       e.stopImmediatePropagation();
-      clearTimeout(clickTimer);
+      clearTimeout(this._clickTimer);
       if (pin.dataset.nlink) this.openLink(pin.dataset.nlink);
     });
 
@@ -124,7 +128,85 @@ CalendarPlugins.register({
 
     const st = document.getElementById('statusbar');
     if (st) st.insertAdjacentHTML('beforeend',
-      '<span>СКМ — задача · ПКМ — выполнено · 2×клик — ссылка</span>');
+      '<span>СКМ — задача · ПКМ — выполнено · 2×клик — ссылка · перетащи — перенос</span>');
+  },
+
+  /* ---------- drag-and-drop: перенос задачи на другой день ---------- */
+  bindDragAndDrop() {
+    const grid = document.getElementById('grid');
+
+    document.addEventListener('dragstart', (e) => {
+      const pin = e.target.closest('.pin[data-note]');
+      const item = e.target.closest('.note-item[data-open-note]');
+      const src = pin || item;
+      if (!src) return;
+
+      const id = pin ? pin.dataset.note : item.dataset.openNote;
+      const date = pin ? pin.dataset.ndate : item.dataset.ndate;
+      if (!id || !date) return;
+
+      clearTimeout(this._clickTimer);
+      this.drag = { id, date };
+      this.suppressClickUntil = Date.now() + 400;
+
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', id);
+      }
+      src.classList.add(pin ? 'pin--dragging' : 'note-item--dragging');
+    });
+
+    document.addEventListener('dragend', () => {
+      this.drag = null;
+      document.querySelectorAll('.pin--dragging, .note-item--dragging, .cell--drop')
+        .forEach(el => el.classList.remove('pin--dragging', 'note-item--dragging', 'cell--drop'));
+    });
+
+    grid.addEventListener('dragover', (e) => {
+      if (!this.drag) return;
+      const cell = e.target.closest('.cell');
+      if (!cell) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      grid.querySelectorAll('.cell--drop').forEach(c => {
+        if (c !== cell) c.classList.remove('cell--drop');
+      });
+      cell.classList.add('cell--drop');
+    });
+
+    grid.addEventListener('dragleave', (e) => {
+      const cell = e.target.closest('.cell');
+      if (!cell) return;
+      if (!cell.contains(e.relatedTarget)) cell.classList.remove('cell--drop');
+    });
+
+    grid.addEventListener('drop', (e) => {
+      const cell = e.target.closest('.cell');
+      if (!cell || !this.drag) return;
+      e.preventDefault();
+      const { id, date } = this.drag;
+      this.drag = null;
+      cell.classList.remove('cell--drop');
+      this.moveNote(id, date, cell.dataset.date);
+    });
+  },
+
+  moveNote(noteId, fromDate, toDate) {
+    if (!noteId || !fromDate || !toDate || fromDate === toDate) return;
+    const src = this.notes[fromDate];
+    if (!src) return;
+    const idx = src.findIndex(n => n.id === noteId);
+    if (idx === -1) return;
+
+    const [note] = src.splice(idx, 1);
+    if (!src.length) delete this.notes[fromDate];
+    (this.notes[toDate] || (this.notes[toDate] = [])).push(note);
+
+    const [yy, mm, dd] = toDate.split('-').map(Number);
+    this.ctx.state.selected = new Date(yy, mm - 1, dd);
+
+    this.save();
+    this.ctx.rerender();
   },
 
   openLink(url) {
@@ -309,6 +391,7 @@ CalendarPlugins.register({
   /* ---------- делегирование для сайдбара ---------- */
   bindDelegates() {
     document.addEventListener('click', (e) => {
+      if (Date.now() < this.suppressClickUntil) return;
       const tab = e.target.closest('[data-notes-tab]');
       if (tab) { this.tab = tab.dataset.notesTab; this.ctx.rerender(); return; }
       const f = e.target.closest('[data-notes-filter]');
@@ -320,9 +403,9 @@ CalendarPlugins.register({
     });
   },
 
-  /* ---------- sidebar: виджеты «Задачи» и «Выбранная дата» ---------- */
+  /* ---------- sidebar: виджеты «Выбранная дата» и «Задачи» ---------- */
   sidebar(ctx) {
-    return [this.widgetTasks(ctx), this.widgetSelected(ctx)];
+    return [this.widgetSelected(ctx), this.widgetTasks(ctx)];
   },
 
   widgetTasks(ctx) {
@@ -393,7 +476,9 @@ CalendarPlugins.register({
   },
 
   renderItem(n, done) {
-    return `<div class="note-item ${done ? 'note-item--done' : ''}" data-open-note="${n.id}" data-ndate="${n.date}">
+    return `<div class="note-item ${done ? 'note-item--done' : ''}" draggable="true"
+      title="перетащите на другой день"
+      data-open-note="${n.id}" data-ndate="${n.date}">
       <span class="note-dot note-dot--${n.color}"></span>
       <span class="note-item__text">${n.text}</span>
       <span class="note-item__meta">${done ? new Date(n.doneAt || Date.now()).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : (+(n.date || '').slice(8)) + ' дн'}</span>
