@@ -1,7 +1,7 @@
 {
   "name": "varenik-calendar",
   "productName": "Varenik's Calendar",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Modular desktop calendar with plugin system",
   "author": "local",
   "license": "MIT",
