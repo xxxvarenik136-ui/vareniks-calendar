@@ -6,7 +6,8 @@ window.CalendarApp = (() => {
                      'Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
   const MONTHS_RU_GEN = ['января','февраля','марта','апреля','мая','июня',
                          'июля','августа','сентября','октября','ноября','декабря'];
-  const WEEKDAYS_RU = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+  // индексы как у Date.getDay(): 0 — воскресенье
+  const WEEKDAY_LABELS = ['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
 
   const el = {};
   const state = {
@@ -24,7 +25,8 @@ window.CalendarApp = (() => {
   const sameDay = (a, b) => a.getFullYear() === b.getFullYear()
     && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-  const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
+  const weekStart = () => (Number(CalendarSettings.get('weekStart')) === 0 ? 0 : 1);
+  const startOfWeek = (d) => addDays(d, -((d.getDay() - weekStart() + 7) % 7));
   function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
 
   const store = {
@@ -70,8 +72,12 @@ window.CalendarApp = (() => {
   }
 
   function renderWeekdays() {
-    el.weekdays.innerHTML = WEEKDAYS_RU.map((w, i) =>
-      `<div class="weekday" ${i === 5 ? 'data-sat' : i === 6 ? 'data-sun' : ''}>${w}</div>`).join('');
+    const start = weekStart();
+    el.weekdays.innerHTML = Array.from({ length: 7 }, (_, i) => {
+      const dow = (start + i) % 7;
+      const attrs = dow === 6 ? ' data-sat' : dow === 0 ? ' data-sun' : '';
+      return `<div class="weekday"${attrs}>${WEEKDAY_LABELS[dow]}</div>`;
+    }).join('');
   }
 
   /* ---------- cells ---------- */
@@ -121,7 +127,7 @@ window.CalendarApp = (() => {
     const v = state.view;
 
     if (state.mode === 'month') {
-      const start = addDays(mondayOf(v), 0);
+      const start = startOfWeek(v);
       let html = '';
       for (let i = 0; i < 42; i++) {
         const d = addDays(start, i);
@@ -183,7 +189,7 @@ window.CalendarApp = (() => {
     const t = new Date();
     state.selected = t;
     state.view = state.mode === 'month' ? startOfMonth(t)
-      : state.mode === 'week' ? mondayOf(t) : t;
+      : state.mode === 'week' ? startOfWeek(t) : t;
     render();
   }
 
@@ -192,7 +198,7 @@ window.CalendarApp = (() => {
     const anchor = state.selected || state.view;
     state.mode = mode;
     state.view = mode === 'month' ? startOfMonth(anchor)
-      : mode === 'week' ? mondayOf(anchor) : anchor;
+      : mode === 'week' ? startOfWeek(anchor) : anchor;
     el.viewtabs?.querySelectorAll('button').forEach(b =>
       b.classList.toggle('is-active', b.dataset.mode === mode));
     render();
@@ -259,6 +265,13 @@ window.CalendarApp = (() => {
       catch (err) { console.error(`[plugin:${p.id}] init failed:`, err); }
     }
 
+    CalendarSettings.subscribe((name) => {
+      if (name !== 'weekStart') return;
+      if (state.mode === 'week') state.view = startOfWeek(state.view);
+      renderWeekdays();
+      render();
+    });
+
     renderWeekdays();
     bind();
 
@@ -271,5 +284,5 @@ window.CalendarApp = (() => {
     setInterval(() => CalendarPlugins.emit('onTick', ctx), 1000);
   }
 
-  return { start, ctx, state, key, mondayOf, addDays };
+  return { start, ctx, state, key, addDays, startOfWeek, mondayOf: startOfWeek };
 })();

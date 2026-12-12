@@ -6,11 +6,14 @@
  *  • 2×клик по задаче         → открыть ссылку в браузере
  *  • ПКМ по задаче            → меню: отметить выполненной / вернуть / удалить
  *  • Поле "время" (минуты)    → оценка затрат
- *  • Вкладка "выполненные"    → суммарное время + фильтр по цвету
+ *  • Вкладка "выполненные"    → суммарное время + фильтры по цвету и дню,
+ *                               кнопка «всё время» показывает все дни сразу
+ *                               (кнопки выбора дня при этом блокируются)
  *  • Хранение: ctx.store (localStorage) — переживает закрытие приложения
  */
 CalendarPlugins.register({
   id: 'notes',
+  name: 'Задачи',
 
   COLORS: [
     { id: 'red',    label: 'красный' },
@@ -24,6 +27,8 @@ CalendarPlugins.register({
     this.notes = ctx.store.get('notes', {}); // 'YYYY-MM-DD' -> [{id,text,color,link,est,done}]
     this.tab = 'active';
     this.filter = 'all';
+    this.dayFilter = null; // 'YYYY-MM-DD' — выбранный день завершения
+    this.doneAllTime = false; // показывать все выполненные задачи без привязки к дню
     this.suppressClickUntil = 0;
     this.buildModal();
     this.buildMenu();
@@ -38,6 +43,119 @@ CalendarPlugins.register({
         this.ctx.rerender();
       }
     });
+  },
+
+  isActive() { return this.enabled !== false; },
+
+  newId() { return 'n' + Date.now() + Math.random().toString(36).slice(2, 6); },
+
+  /** Полный снимок всех событий для экспорта / резерва */
+  exportPayload() {
+    const notes = {};
+    for (const [date, list] of Object.entries(this.notes)) {
+      if (!Array.isArray(list) || !list.length) continue;
+      notes[date] = list.map(n => ({ ...n }));
+    }
+    return {
+      app: 'varenik-calendar',
+      type: 'events',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      notes,
+    };
+  },
+
+  /**
+   * Импорт добавляет события к существующим, ничего не удаляя.
+   * Совпадения по id+дата считаются уже добавленными и пропускаются.
+   */
+  importPayload(payload) {
+    const source = payload && typeof payload === 'object' && payload.notes ? payload.notes : payload;
+    if (!source || typeof source !== 'object' || Array.isArray(source)) {
+      throw new Error('неверный формат файла');
+    }
+
+    const colors = new Set(this.COLORS.map(c => c.id));
+    const allIds = new Set(this.all().map(n => n.id));
+    const result = { added: 0, skipped: 0, invalid: 0 };
+
+    const isValidDate = (k) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return false;
+      const [yy, mm, dd] = k.split('-').map(Number);
+      const d = new Date(yy, mm - 1, dd);
+      return d.getFullYear() === yy && d.getMonth() === mm - 1 && d.getDate() === dd;
+    };
+
+    for (const [date, list] of Object.entries(source)) {
+      if (!isValidDate(date) || !Array.isArray(list)) { result.invalid++; continue; }
+      if (!list.length) continue;
+
+      const target = this.notes[date] || (this.notes[date] = []);
+      for (const raw of list) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { result.invalid++; continue; }
+
+        const text = String(raw.text ?? '').trim().slice(0, 240);
+        const link = typeof raw.link === 'string' ? raw.link.trim().slice(0, 2000) : '';
+        if (!text && !link) { result.invalid++; continue; }
+
+        const finalText = text || '•';
+        const est = Math.max(0, Math.round(Number(raw.est) || 0));
+        const color = colors.has(raw.color) ? raw.color : 'accent';
+        const done = !!raw.done;
+
+        let id = raw.id ? String(raw.id).slice(0, 80) : this.newId();
+        if (target.some(n => n.id === id)) { result.skipped++; continue; }
+        if (allIds.has(id)) {
+          // id занят на другой дате: если событие уже есть здесь — не дублируем
+          const same = target.some(n =>
+            n.text === finalText && (n.link || '') === link &&
+            (+n.est || 0) === est && (n.color || 'accent') === color && !!n.done === done);
+          if (same) { result.skipped++; continue; }
+          id = this.newId();
+        }
+
+        const note = {
+          id,
+          text: finalText,
+          link,
+          est,
+          color,
+          done,
+        };
+        if (note.done) {
+          const doneAt = Number(raw.doneAt);
+          note.doneAt = Number.isFinite(doneAt) && doneAt > 0 ? doneAt : Date.now();
+        }
+
+        target.push(note);
+        allIds.add(id);
+        result.added++;
+      }
+
+      if (!target.length) delete this.notes[date];
+    }
+
+    if (!result.added && !result.skipped && !result.invalid) {
+      throw new Error('в файле не найдено событий');
+    }
+
+    this.save();
+    if (this.ctx) this.ctx.rerender();
+    return result;
+  },
+
+  onEnabledChange(enabled) {
+    if (enabled) {
+      if (this.statusHint) this.statusHint.hidden = false;
+      return;
+    }
+    clearTimeout(this._clickTimer);
+    this.drag = null;
+    if (this.modal) this.closeModal();
+    if (this.menu) this.closeMenu();
+    if (this.statusHint) this.statusHint.hidden = true;
+    document.querySelectorAll('.pin--dragging, .note-item--dragging, .cell--drop')
+      .forEach(el => el.classList.remove('pin--dragging', 'note-item--dragging', 'cell--drop'));
   },
 
   save() { this.ctx.store.set('notes', this.notes); },
@@ -59,6 +177,22 @@ CalendarPlugins.register({
     for (const [date, list] of Object.entries(this.notes))
       for (const n of list) out.push({ ...n, date });
     return out;
+  },
+
+  fromKey(k) {
+    const [yy, mm, dd] = k.split('-').map(Number);
+    return new Date(yy, mm - 1, dd);
+  },
+
+  // День завершения: doneAt, для старых записей — дата самой задачи
+  doneKey(n) {
+    return n.doneAt ? this.key(new Date(n.doneAt)) : (n.date || this.key(new Date()));
+  },
+
+  dayTitle(k) {
+    return this.fromKey(k)
+      .toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })
+      .replace(/\s*г\.$/, '');
   },
 
   /* ---------- интеграция с сеткой ---------- */
@@ -87,11 +221,13 @@ CalendarPlugins.register({
     const grid = document.getElementById('grid');
 
     grid.addEventListener('mousedown', (e) => {
+      if (!this.isActive()) return;
       if (e.button === 1) e.preventDefault();
     });
 
     // СКМ — создать
     grid.addEventListener('auxclick', (e) => {
+      if (!this.isActive()) return;
       if (e.button !== 1) return;
       e.preventDefault();
       const c = e.target.closest('.cell');
@@ -100,6 +236,7 @@ CalendarPlugins.register({
 
     // ЛКМ по пину — редактирование (с задержкой, чтобы не мешать dblclick)
     grid.addEventListener('click', (e) => {
+      if (!this.isActive()) return;
       if (Date.now() < this.suppressClickUntil) return;
       const pin = e.target.closest('.pin[data-note]');
       if (!pin) return;
@@ -112,6 +249,7 @@ CalendarPlugins.register({
 
     // 2×клик по пину — открыть ссылку
     grid.addEventListener('dblclick', (e) => {
+      if (!this.isActive()) return;
       if (Date.now() < this.suppressClickUntil) return;
       const pin = e.target.closest('.pin[data-note]');
       if (!pin) return;
@@ -122,6 +260,7 @@ CalendarPlugins.register({
 
     // ПКМ по пину — контекстное меню
     grid.addEventListener('contextmenu', (e) => {
+      if (!this.isActive()) return;
       const pin = e.target.closest('.pin[data-note]');
       if (!pin) return;
       e.preventDefault();
@@ -130,8 +269,12 @@ CalendarPlugins.register({
     });
 
     const st = document.getElementById('statusbar');
-    if (st) st.insertAdjacentHTML('beforeend',
-      '<span>СКМ — задача · ПКМ — выполнено · 2×клик — ссылка · перетащи — перенос</span>');
+    if (st) {
+      this.statusHint = document.createElement('span');
+      this.statusHint.textContent = 'СКМ — задача · ПКМ — выполнено · 2×клик — ссылка · перетащи — перенос';
+      this.statusHint.hidden = !this.isActive();
+      st.appendChild(this.statusHint);
+    }
   },
 
   /* ---------- drag-and-drop: перенос задачи на другой день ---------- */
@@ -139,6 +282,7 @@ CalendarPlugins.register({
     const grid = document.getElementById('grid');
 
     document.addEventListener('dragstart', (e) => {
+      if (!this.isActive()) return;
       const pin = e.target.closest('.pin[data-note]');
       const item = e.target.closest('.note-item[data-open-note]');
       const src = pin || item;
@@ -166,7 +310,7 @@ CalendarPlugins.register({
     });
 
     grid.addEventListener('dragover', (e) => {
-      if (!this.drag) return;
+      if (!this.isActive() || !this.drag) return;
       const cell = e.target.closest('.cell');
       if (!cell) return;
       e.preventDefault();
@@ -178,12 +322,14 @@ CalendarPlugins.register({
     });
 
     grid.addEventListener('dragleave', (e) => {
+      if (!this.isActive()) return;
       const cell = e.target.closest('.cell');
       if (!cell) return;
       if (!cell.contains(e.relatedTarget)) cell.classList.remove('cell--drop');
     });
 
     grid.addEventListener('drop', (e) => {
+      if (!this.isActive()) return;
       const cell = e.target.closest('.cell');
       if (!cell || !this.drag) return;
       e.preventDefault();
@@ -249,6 +395,7 @@ CalendarPlugins.register({
   },
 
   openMenu(x, y, date, noteId) {
+    if (!this.isActive()) return;
     const n = (this.notes[date] || []).find(v => v.id === noteId);
     if (!n) return;
     this.menu.innerHTML = `
@@ -342,6 +489,7 @@ CalendarPlugins.register({
   },
 
   openModal({ date, noteId }) {
+    if (!this.isActive()) return;
     this.editing = { date, noteId: noteId || null };
     const note = noteId ? (this.notes[date] || []).find(n => n.id === noteId) : null;
 
@@ -394,11 +542,27 @@ CalendarPlugins.register({
   /* ---------- делегирование для сайдбара ---------- */
   bindDelegates() {
     document.addEventListener('click', (e) => {
+      if (!this.isActive()) return;
       if (Date.now() < this.suppressClickUntil) return;
       const tab = e.target.closest('[data-notes-tab]');
       if (tab) { this.tab = tab.dataset.notesTab; this.ctx.rerender(); return; }
       const f = e.target.closest('[data-notes-filter]');
       if (f) { this.filter = f.dataset.notesFilter; this.ctx.rerender(); return; }
+      const allTime = e.target.closest('[data-notes-alltime]');
+      if (allTime) {
+        this.doneAllTime = !this.doneAllTime;
+        this.ctx.rerender();
+        return;
+      }
+      const day = e.target.closest('[data-notes-day-step]');
+      if (day) {
+        if (day.disabled) return;
+        const base = this.dayFilter ? this.fromKey(this.dayFilter) : new Date();
+        base.setDate(base.getDate() + parseInt(day.dataset.notesDayStep, 10));
+        this.dayFilter = this.key(base);
+        this.ctx.rerender();
+        return;
+      }
       const add = e.target.closest('[data-add]');
       if (add) { this.openModal({ date: add.dataset.add }); return; }
       const open = e.target.closest('[data-open-note]');
@@ -443,16 +607,41 @@ CalendarPlugins.register({
       body = items.length ? items.map(n => this.renderItem(n, n.done)).join('')
         : `<span style="color:var(--text-faint)">в этом месяце пусто</span>`;
     } else {
-      const done = this.all().filter(n => n.done && byFilter(n))
-        .sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+      const doneAll = this.all().filter(n => n.done && byFilter(n));
+      const days = [...new Set(doneAll.map(n => this.doneKey(n)))].sort().reverse();
+      const todayK = CalendarApp.key(new Date());
+      if (!this.dayFilter) this.dayFilter = days[0] || todayK;
+
+      const done = this.doneAllTime
+        ? [...doneAll]
+          .sort((a, b) => this.doneKey(b).localeCompare(this.doneKey(a)) || (b.doneAt || 0) - (a.doneAt || 0))
+        : doneAll
+          .filter(n => this.doneKey(n) === this.dayFilter)
+          .sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+
+      const allTimeBtn = `<button class="daynav__btn daynav__btn--alltime ${this.doneAllTime ? 'is-active' : ''}"
+        data-notes-alltime aria-pressed="${this.doneAllTime}"
+        title="${this.doneAllTime ? 'показать по дням' : 'показать выполненные за всё время'}">всё время</button>`;
+
+      const scope = `<div class="daynav">
+        <button class="daynav__btn" data-notes-day-step="-1" title="на день назад"
+          ${this.doneAllTime ? 'disabled' : ''}>−</button>
+        <div class="daynav__date ${this.dayFilter === todayK ? 'is-today' : ''} ${this.doneAllTime ? 'is-disabled' : ''}"
+          title="день завершения">${this.dayTitle(this.dayFilter)}</div>
+        <button class="daynav__btn" data-notes-day-step="1" title="на день вперёд"
+          ${this.doneAllTime || this.dayFilter >= todayK ? 'disabled' : ''}>+</button>
+        ${allTimeBtn}
+      </div>`;
+
       const total = done.reduce((s, n) => s + (+n.est || 0), 0);
-      body = `
+
+      body = `${scope}
         <div class="total">
           <span class="total__label">Σ время · ${done.length} шт</span>
           <span class="total__value">${this.fmtMin(total)}</span>
         </div>
         ${done.length ? done.map(n => this.renderItem(n, true)).join('')
-          : `<span style="color:var(--text-faint)">нет выполненных задач</span>`}`;
+          : `<span style="color:var(--text-faint)">${this.doneAllTime ? 'выполненных задач нет' : 'в этот день ничего не выполнено'}</span>`}`;
     }
 
     const todayK = CalendarApp.key(new Date());
@@ -484,7 +673,7 @@ CalendarPlugins.register({
       data-open-note="${n.id}" data-ndate="${n.date}">
       <span class="note-dot note-dot--${n.color}"></span>
       <span class="note-item__text">${n.text}</span>
-      <span class="note-item__meta">${done ? new Date(n.doneAt || Date.now()).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : (+(n.date || '').slice(8)) + ' дн'}</span>
+      <span class="note-item__meta">${done ? this.fromKey(this.doneKey(n)).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : (+(n.date || '').slice(8)) + ' дн'}</span>
       ${n.est ? `<span class="note-item__est">${this.fmtMin(n.est)}</span>` : ''}
       ${n.link ? '<span class="note-item__link">↗</span>' : ''}
     </div>`;

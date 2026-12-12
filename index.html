@@ -12,9 +12,20 @@
 <body>
   <div class="app">
     <header class="header">
-      <div class="brand">
-        <span class="brand__mark">▚</span>
-        <span class="brand__name">varenik's calendar</span>
+      <div class="brand-wrap">
+        <button class="brand" id="brand-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="brand-menu">
+          <span class="brand__mark">▚</span>
+          <span class="brand__name">varenik's calendar</span>
+          <span class="brand__chevron" aria-hidden="true">▾</span>
+        </button>
+        <div class="brand-menu" id="brand-menu" role="menu" aria-hidden="true">
+          <button class="brand-menu__item" type="button" role="menuitem" data-menu-action="about">
+            <span class="brand-menu__icon">?</span><span>справка</span>
+          </button>
+          <button class="brand-menu__item" type="button" role="menuitem" data-menu-action="settings">
+            <span class="brand-menu__icon">⚙</span><span>настройки</span>
+          </button>
+        </div>
       </div>
 
       <div class="header__center">
@@ -54,11 +65,84 @@
     </main>
   </div>
 
+  <!-- Справка -->
+  <div class="modal" id="about-modal" aria-hidden="true">
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__box modal__box--about" role="dialog" aria-modal="true" aria-labelledby="about-title">
+      <div class="modal__title" id="about-title">справка</div>
+      <div class="about">
+        <div class="about__app">varenik's calendar</div>
+        <div class="about__meta">
+          <span>версия <b>0.1.0</b></span>
+          <span>автор <b>Varenik</b></span>
+        </div>
+        <p class="about__text">Модульный календарь на Electron: задачи, праздники и плагины.</p>
+        <div class="about__list">
+          <span><kbd>СКМ</kbd> по дню</span><span>новая задача</span>
+          <span><kbd>ПКМ</kbd> по задаче</span><span>выполнить / изменить / удалить</span>
+          <span><kbd>2×ЛКМ</kbd> по задаче</span><span>открыть ссылку</span>
+          <span><kbd>←</kbd> <kbd>→</kbd></span><span>месяц / неделя / день</span>
+          <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span><span>сменить режим</span>
+          <span><kbd>T</kbd></span><span>перейти к сегодня</span>
+        </div>
+      </div>
+      <div class="modal__actions">
+        <span class="spacer"></span>
+        <button class="btn btn--primary" type="button" data-close>закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Настройки -->
+  <div class="modal" id="settings-modal" aria-hidden="true">
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__box modal__box--settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal__title" id="settings-title">настройки</div>
+      <div class="settings">
+        <div class="settings__row">
+          <span class="settings__label">первый день недели</span>
+          <div class="segmented" data-setting="weekStart">
+            <button type="button" data-value="1">пн</button>
+            <button type="button" data-value="0">вс</button>
+          </div>
+        </div>
+        <div class="settings__row">
+          <span class="settings__label">формат времени</span>
+          <div class="segmented" data-setting="timeFormat">
+            <button type="button" data-value="24">24 ч</button>
+            <button type="button" data-value="12">12 ч</button>
+          </div>
+        </div>
+        <div class="settings__group">
+          <div class="settings__group-title">плагины</div>
+          <div class="plugins" id="plugins-list"></div>
+        </div>
+        <div class="settings__group">
+          <div class="settings__group-title">события</div>
+          <div class="data-actions">
+            <button class="btn" type="button" data-export-events>экспорт событий</button>
+            <button class="btn" type="button" data-import-events>импорт событий</button>
+          </div>
+          <div class="settings__hint">.var · импорт добавляет события к существующим</div>
+          <div class="settings__status" id="data-status" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+      <div class="modal__actions">
+        <button class="btn" type="button" data-reset>сбросить</button>
+        <span class="spacer"></span>
+        <button class="btn btn--primary" type="button" data-close>готово</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/settings.js"></script>
   <script src="src/plugin-system.js"></script>
   <script src="src/calendar.js"></script>
+  <script src="src/ui-menu.js"></script>
   <!-- Плагины подключаются здесь. Каждый регистрируется через CalendarPlugins.register(...) -->
   <script src="plugins/holidays.plugin.js"></script>
   <script src="plugins/notes.plugin.js"></script>
+  <script src="plugins/snowflakes.plugin.js"></script>
   <script src="src/main.js"></script>
 </body>
 </html>

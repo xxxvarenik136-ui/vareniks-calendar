@@ -17,6 +17,7 @@
       "electron/**/*",
       "src/**/*",
       "plugins/**/*",
+      "effects/**/*",
       "index.html",
       "styles.css",
       "build/icon.ico"
